@@ -191,6 +191,48 @@ class AppModule(appModuleHandler.AppModule):
 	#TRANSLATORS: message shown in Input gestures dialog for this script
 	script_toggleVerbosity.__doc__ = _("Toggle verbosity: if enabled, it will announce the elapsed time and volume")
 
+	def _copyTime(self, total=False):
+		def toSeconds(value):
+			match = re.fullmatch(r"(?:(\d+):)?([0-5]\d):([0-5]\d)", value)
+			if not match:
+				raise ValueError
+			hours, minutes, seconds = match.groups("0")
+			return int(hours) * 3600 + int(minutes) * 60 + int(seconds)
+
+		try:
+			statusBar = api.getForegroundObject().getChild(1)
+			if statusBar.role != controlTypes.Role.STATUSBAR:
+				raise ValueError
+			position, duration = (value.strip() for value in statusBar.lastChild.name.split("/"))
+			if total:
+				seconds = toSeconds(duration)
+			elif position.startswith("-"):
+				# VLC can display the remaining time instead of the elapsed time.
+				seconds = toSeconds(duration) - toSeconds(position[1:])
+				if seconds < 0:
+					raise ValueError
+			else:
+				seconds = toSeconds(position)
+		except (AttributeError, IndexError, ValueError):
+			#TRANSLATORS: VLC cannot provide the requested time, e.g. the duration of a live stream.
+			ui.message(_("Playback time is unavailable"))
+			return
+		hours, remainder = divmod(seconds, 3600)
+		minutes, seconds = divmod(remainder, 60)
+		api.copyToClip("%02d:%02d:%02d" % (hours, minutes, seconds), notify=True)
+
+	@script(**speechOnDemand)
+	def script_copyElapsedTime(self, gesture):
+		self._copyTime()
+	#TRANSLATORS: message shown in Input gestures dialog for this script
+	script_copyElapsedTime.__doc__ = _("Copy elapsed time to the clipboard")
+
+	@script(**speechOnDemand)
+	def script_copyTotalTime(self, gesture):
+		self._copyTime(total=True)
+	#TRANSLATORS: message shown in Input gestures dialog for this script
+	script_copyTotalTime.__doc__ = _("Copy total time to the clipboard")
+
 	def script_leaveMenu(self, gesture):
 		gesture.send()
 		fg = api.getForegroundObject()
